@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAKNAI / ADMIN</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080908;color:#e8eee6;font:15px Arial,sans-serif;padding:32px 7%}
+h1,.accent{color:#b6ff38;letter-spacing:4px}h1{font-size:28px}h2{font-size:16px;letter-spacing:3px;margin-top:36px}
+.panel{max-width:680px;border:1px solid #303630;padding:24px;margin:24px 0}
+input,button{width:100%;padding:13px;margin:7px 0;background:#111510;border:1px solid #384034;color:#eee}
+button{background:#b6ff38;color:#080908;border:0;font-weight:bold;cursor:pointer}
+button.secondary{background:#20251e;color:#ddd}label{display:block;color:#aaa;margin-top:12px}
+small,#status{color:#999}a{color:#b6ff38} .beat{padding:15px 0;border-bottom:1px solid #303630;display:flex;justify-content:space-between;gap:12px}
+</style>
+</head>
+<body>
+<a href="./">← BACK TO SITE</a><h1>MAKNAI<span class="accent">.</span> / ADMIN</h1>
+<p>Private beat management</p>
+<div class="panel" id="loginPanel">
+<h2>ADMIN LOGIN</h2>
+<label>Email</label><input id="email" type="email" autocomplete="username">
+<label>Password</label><input id="password" type="password" autocomplete="current-password">
+<button id="login">LOG IN</button><p id="status">Connect your Supabase project first (see setup instructions).</p>
+</div>
+<div id="dashboard" hidden>
+<div class="panel">
+<h2>ADD A BEAT</h2>
+<label>Beat title</label><input id="title" placeholder="e.g. NIGHT SHIFT">
+<label>BPM</label><input id="bpm" type="number" min="1" max="300" placeholder="140">
+<label>Key</label><input id="key" placeholder="C minor">
+<label>Price (USD)</label><input id="price" type="number" min="0" step="0.01" placeholder="25">
+<label>Cover image</label><input id="cover" type="file" accept="image/*">
+<label>Beat audio (MP3/WAV)</label><input id="audio" type="file" accept="audio/mpeg,audio/wav,audio/x-wav">
+<button id="publish">UPLOAD & PUBLISH</button><p id="uploadStatus"></p>
+</div>
+<div class="panel"><h2>YOUR BEATS</h2><div id="beatsList">Loading…</div></div>
+<button class="secondary" id="logout">LOG OUT</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL="https://ojefjsrhvggqzoxavamv.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_3zlIFLjtx7EYZhZrt7GLIQ_DvJROg7R";
+let db=null;
+const $=id=>document.getElementById(id);
+function status(t){$("status").textContent=t}
+function safeName(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"beat"}
+async function start(){
+ db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+ const {data:{session}}=await db.auth.getSession(); if(session) showDashboard();
+}
+function showDashboard(){$("loginPanel").hidden=true;$("dashboard").hidden=false;loadBeats()}
+$("login").onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error)status(error.message);else showDashboard()}
+$("logout").onclick=async()=>{await db.auth.signOut();location.reload()}
+async function loadBeats(){const {data,error}=await db.from("beats").select("*").order("created_at",{ascending:false});if(error){$("beatsList").textContent=error.message;return}
+ $("beatsList").innerHTML=data.length?"":"No beats uploaded yet.";
+ data.forEach(b=>{const row=document.createElement("div");row.className="beat";const name=document.createElement("span");name.textContent=b.title+" · "+(b.bpm||"—")+" BPM";const del=document.createElement("button");del.className="secondary";del.textContent="DELETE";del.style.width="100px";del.onclick=()=>deleteBeat(b);row.append(name,del);$("beatsList").append(row)})}
+async function deleteBeat(b){if(!confirm("Delete "+b.title+"?"))return;const {error}=await db.from("beats").delete().eq("id",b.id);if(error)alert(error.message);else loadBeats()}
+$("publish").onclick=async()=>{
+ const title=$("title").value.trim(),audio=$("audio").files[0],cover=$("cover").files[0];
+ if(!title||!audio){$("uploadStatus").textContent="Add a title and audio file.";return}
+ if(audio.size>50*1024*1024){$("uploadStatus").textContent="Audio must be under 50 MB for this first version.";return}
+ $("publish").disabled=true;$("uploadStatus").textContent="Uploading…";
+ try{
+  const {data:{user}}=await db.auth.getUser();if(!user)throw Error("Please log in again.");
+  const base=Date.now()+"-"+safeName(title),audioPath=user.id+"/"+base+"-"+audio.name.replace(/[^a-zA-Z0-9._-]/g,"");
+  let {error}=await db.storage.from("beats").upload(audioPath,audio,{upsert:false});if(error)throw error;
+  let coverUrl=null;
+  if(cover){const coverPath=user.id+"/"+base+"-"+cover.name.replace(/[^a-zA-Z0-9._-]/g,"");({error}=await db.storage.from("beats").upload(coverPath,cover,{upsert:false}));if(error)throw error;coverUrl=db.storage.from("beats").getPublicUrl(coverPath).data.publicUrl}
+  const audioUrl=db.storage.from("beats").getPublicUrl(audioPath).data.publicUrl;
+  ({error}=await db.from("beats").insert({owner_id:user.id,title,bpm:$("bpm").value?Number($("bpm").value):null,musical_key:$("key").value||null,price:$("price").value?Number($("price").value):null,audio_url:audioUrl,cover_url:coverUrl,published:true}));
+  if(error)throw error;
+  $("uploadStatus").textContent="Published. Your beat is now on the store.";["title","bpm","key","price","audio","cover"].forEach(id=>$(id).value="");loadBeats();
+ }catch(e){$("uploadStatus").textContent=e.message||"Upload failed."}finally{$("publish").disabled=false}
+};
+start();
+</script>
+</body></html>
