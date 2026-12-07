@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ADMIN — MAKNAI</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#080908;color:#e8eee6;font-family:Arial,sans-serif}a{color:#b6ff38;text-decoration:none}header{padding:25px 7%;border-bottom:1px solid #242824;display:flex;justify-content:space-between}.logo{font-size:23px;font-weight:900;letter-spacing:5px;color:#b6ff38}main{max-width:720px;margin:55px auto;padding:0 22px}.eyebrow{color:#b6ff38;letter-spacing:4px;font-size:11px}h1{font-size:48px;letter-spacing:-2px;margin:12px 0 35px}.panel{border:1px solid #303630;padding:25px;margin:20px 0}label{display:block;color:#999;font-size:11px;letter-spacing:2px;margin:18px 0 8px}input{width:100%;background:#111511;border:1px solid #343b34;color:#eee;padding:13px;font:inherit}button{background:#b6ff38;color:#080908;border:0;padding:14px 20px;font-weight:800;letter-spacing:1px;margin-top:20px;cursor:pointer}button.secondary{background:transparent;border:1px solid #555;color:#ddd}small,#status{color:#999;line-height:1.6}#editor{display:none}.beatrow{border-top:1px solid #303630;padding:15px 0;display:flex;justify-content:space-between;gap:15px}footer{text-align:center;color:#666;padding:40px;font-size:11px}</style></head>
+<body><header><a class="logo" href="index.html">MAKNAI.</a><a href="store.html">VIEW STORE ↗</a></header>
+<main><div class="eyebrow">PRIVATE AREA / CATALOG CONTROL</div><h1>BEAT MANAGER</h1><p id="status">Connect the store database to manage your catalog.</p>
+<section class="panel" id="login"><h2>ADMIN LOGIN</h2><label>EMAIL</label><input id="email" type="email" autocomplete="username"><label>PASSWORD</label><input id="password" type="password" autocomplete="current-password"><button id="loginBtn">SIGN IN</button><p><small>Admin accounts are created privately in the database dashboard. There is no public sign-up here.</small></p></section>
+<section class="panel" id="editor"><h2>ADD A BEAT</h2><form id="beatForm">
+<label>BEAT NAME</label><input name="title" required maxlength="80">
+<label>GENRE / STYLE</label><input name="genre" placeholder="Melodic trap">
+<label>BPM</label><input name="bpm" type="number" min="1" max="300">
+<label>KEY</label><input name="musical_key" placeholder="F minor">
+<label>PRICE LABEL (DISPLAY ONLY)</label><input name="price_label" placeholder="Licenses coming soon">
+<label>COVER ART</label><input name="cover" type="file" accept="image/*" required>
+<label>AUDIO PREVIEW (MP3 / WAV)</label><input name="preview" type="file" accept="audio/mpeg,audio/wav,audio/*" required>
+<label><input name="published" type="checkbox" checked style="width:auto"> Publish in store</label>
+<button type="submit">UPLOAD BEAT</button></form><div id="beatList"></div><button class="secondary" id="logoutBtn">SIGN OUT</button></section>
+</main><footer>© 2026 MAKNAI.</footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL="YOUR_SUPABASE_PROJECT_URL",SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY";
+const configured=SUPABASE_URL.startsWith("https://")&&SUPABASE_ANON_KEY!=="YOUR_SUPABASE_ANON_KEY";
+const statusEl=document.getElementById("status"),login=document.getElementById("login"),editor=document.getElementById("editor");
+let db=null,user=null;
+if(!configured){statusEl.textContent="DATABASE NOT CONNECTED YET. First create the Supabase project and add its URL + anon key to this page and store.html."}
+else{db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);db.auth.onAuthStateChange((_event,session)=>{user=session?.user||null;showState()});}
+function showState(){login.style.display=user?"none":"block";editor.style.display=user?"block":"none";statusEl.textContent=user?"SIGNED IN — "+user.email:"Sign in with your private admin account.";if(user)loadBeats()}
+document.getElementById("loginBtn").onclick=async()=>{const {data,error}=await db.auth.signInWithPassword({email:document.getElementById("email").value,password:document.getElementById("password").value});if(error)statusEl.textContent=error.message;else{user=data.user;showState()}};
+document.getElementById("logoutBtn").onclick=async()=>{await db.auth.signOut();user=null;showState()};
+async function uploadFile(file,bucket){const ext=(file.name.split(".").pop()||"bin").toLowerCase(),path=user.id+"/"+crypto.randomUUID()+"."+ext;const {error}=await db.storage.from(bucket).upload(path,file,{upsert:false,contentType:file.type});if(error)throw error;return db.storage.from(bucket).getPublicUrl(path).data.publicUrl}
+document.getElementById("beatForm").onsubmit=async e=>{e.preventDefault();if(!user)return;const f=e.currentTarget;const button=f.querySelector("button");button.disabled=true;statusEl.textContent="Uploading files…";try{const cover=await uploadFile(f.cover.files[0],"beat-covers"),preview=await uploadFile(f.preview.files[0],"beat-previews");const row={owner_id:user.id,title:f.title.value.trim(),genre:f.genre.value.trim(),bpm:f.bpm.value?Number(f.bpm.value):null,musical_key:f.musical_key.value.trim(),price_label:f.price_label.value.trim(),cover_url:cover,preview_url:preview,published:f.published.checked};const {error}=await db.from("beats").insert(row);if(error)throw error;f.reset();statusEl.textContent="Beat uploaded successfully.";loadBeats()}catch(err){statusEl.textContent="Upload failed: "+err.message}finally{button.disabled=false}};
+async function loadBeats(){const {data,error}=await db.from("beats").select("id,title,published").order("created_at",{ascending:false});const list=document.getElementById("beatList");list.innerHTML="<h3>YOUR CATALOG</h3>";if(error){list.textContent=error.message;return}(data||[]).forEach(b=>{const row=document.createElement("div");row.className="beatrow";const name=document.createElement("span");name.textContent=b.title+" — "+(b.published?"PUBLISHED":"HIDDEN");const del=document.createElement("button");del.className="secondary";del.textContent="DELETE";del.onclick=async()=>{if(!confirm("Delete "+b.title+"?"))return;const {error}=await db.from("beats").delete().eq("id",b.id);statusEl.textContent=error?error.message:"Beat deleted.";loadBeats()};row.append(name,del);list.append(row)})}
+</script></body></html>
