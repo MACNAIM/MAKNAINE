@@ -31,11 +31,10 @@ footer{padding:35px;text-align:center;color:#666;font-size:11px}
 <footer>© 2026 MAKNAI. ALL RIGHTS RESERVED.</footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const SUPABASE_URL="YOUR_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL="https://ojefjsrhvggqzoxavamv.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_3zlIFLjtx7EYZhZrt7GLIQ_DvJROg7R";
 async function loadStore(){
  const list=document.getElementById("beatList");
- if(SUPABASE_URL.startsWith("YOUR_")||SUPABASE_ANON_KEY.startsWith("YOUR_")){list.textContent="Beat store setup in progress.";return}
  const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
  const {data,error}=await db.from("beats").select("id,title,bpm,musical_key,price,audio_url,cover_url").eq("published",true).order("created_at",{ascending:false});
  if(error){list.textContent="The beat store is temporarily unavailable.";return}
