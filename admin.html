@@ -38,14 +38,13 @@ small,#status{color:#999}a{color:#b6ff38} .beat{padding:15px 0;border-bottom:1px
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const SUPABASE_URL="YOUR_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL="https://ojefjsrhvggqzoxavamv.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_3zlIFLjtx7EYZhZrt7GLIQ_DvJROg7R";
 let db=null;
 const $=id=>document.getElementById(id);
 function status(t){$("status").textContent=t}
 function safeName(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"beat"}
 async function start(){
- if(SUPABASE_URL.startsWith("YOUR_")||SUPABASE_ANON_KEY.startsWith("YOUR_")){status("Setup needed: add your Supabase URL and anon key to admin.html.");$("login").disabled=true;return}
  db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
  const {data:{session}}=await db.auth.getSession(); if(session) showDashboard();
 }
